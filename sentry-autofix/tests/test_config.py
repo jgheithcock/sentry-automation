@@ -72,6 +72,17 @@ class DotenvTests(unittest.TestCase):
         with self.assertRaises(config.ConfigError):
             config.apply_dotenv(self.env_file(GOOD_ENV + "AUTOFIX_CLAUDE_LOGIN=1\n"))
 
+    def test_oauth_token_is_a_fourth_exclusive_option(self):
+        oauth = GOOD_ENV.replace("ANTHROPIC_API_KEY=sk-test",
+                                 "CLAUDE_CODE_OAUTH_TOKEN=sk-ant-oat01-x")
+        config.apply_dotenv(self.env_file(oauth))
+        self.assertEqual(os.environ["CLAUDE_CODE_OAUTH_TOKEN"], "sk-ant-oat01-x")
+        with self.assertRaises(config.ConfigError):
+            config.apply_dotenv(self.env_file(GOOD_ENV + "CLAUDE_CODE_OAUTH_TOKEN=x\n"))
+        with self.assertRaises(config.ConfigError) as ctx:
+            config.apply_dotenv(self.env_file(oauth + "AUTOFIX_CLAUDE_LOGIN=1\n"))
+        self.assertIn("replaces", str(ctx.exception))
+
     def test_bedrock_needs_region(self):
         text = GOOD_ENV.replace("ANTHROPIC_API_KEY=sk-test", "CLAUDE_CODE_USE_BEDROCK=1")
         with self.assertRaises(config.ConfigError):

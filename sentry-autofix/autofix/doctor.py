@@ -293,6 +293,9 @@ CONSOLE_KEYS = "console.anthropic.com > API keys"
 
 def claude_key_problem(key: str) -> str | None:
     """Catch keys that can never work before spending an API call."""
+    if key.startswith("sk-ant-oat"):
+        return ("this is a Claude subscription token from `claude setup-token`, not an "
+                "API key: move it to CLAUDE_CODE_OAUTH_TOKEN and leave ANTHROPIC_API_KEY empty")
     if key.startswith("sk-ant-"):
         return None
     if key.startswith(("sk-proj-", "sk-svcacct-", "sk-admin-")) or key.startswith("sk-"):
@@ -315,12 +318,16 @@ def parse_claude_json(out: str) -> dict:
     return {}
 
 
-def claude_error_hint(status: int | None, message: str, bedrock: bool, login: bool = False) -> str:
+def claude_error_hint(status: int | None, message: str, bedrock: bool, login: bool = False,
+                      oauth: bool = False) -> str:
     """Likely cause and fix for a failed Claude call."""
     msg = message.lower()
     if "credit balance" in msg:
         return "the Anthropic account has no credits: add some under Billing in console.anthropic.com"
     if status == 401:
+        if oauth:
+            return ("CLAUDE_CODE_OAUTH_TOKEN was rejected: it may have expired (they last "
+                    "one year) or been revoked. Run `claude setup-token` again and update .env")
         if login:
             return ("Claude Code isn't signed in for this user: run `claude`, then /login "
                     "(or `claude auth login`) with your Claude account, and retry")
@@ -365,9 +372,19 @@ def anthropic_key_status(key: str) -> tuple[int, str]:
 
 def check_claude_credentials(r: Report) -> None:
     r.section("Claude")
+    token = os.environ.get("CLAUDE_CODE_OAUTH_TOKEN", "")
+    if token:
+        if token.startswith("sk-ant-oat"):
+            r.line(PASS, "credential", "Claude subscription token from `claude setup-token` "
+                   "(tested by --full)")
+        else:
+            r.line(WARN, "CLAUDE_CODE_OAUTH_TOKEN", "doesn't start with sk-ant-oat; "
+                   "check it's the token `claude setup-token` printed")
+        return
     if os.environ.get("AUTOFIX_CLAUDE_LOGIN") == "1":
         r.line(PASS, "credential", "Claude Code's own sign-in (tested by --full). "
-               "Fine for testing; use an API key or Bedrock for the unattended server")
+               "Fine for testing; use an API key, Bedrock or a subscription token "
+               "for the unattended server")
         return
     if os.environ.get("CLAUDE_CODE_USE_BEDROCK") == "1":
         r.line(PASS, "credential", f"Amazon Bedrock in {os.environ.get('AWS_REGION')} "
@@ -402,7 +419,8 @@ def check_claude(r: Report) -> None:
     message = result or out.strip()[-300:]
     hint = claude_error_hint(status if isinstance(status, int) else None, message,
                              os.environ.get("CLAUDE_CODE_USE_BEDROCK") == "1",
-                             os.environ.get("AUTOFIX_CLAUDE_LOGIN") == "1")
+                             os.environ.get("AUTOFIX_CLAUDE_LOGIN") == "1",
+                             bool(os.environ.get("CLAUDE_CODE_OAUTH_TOKEN")))
     detail = (f"HTTP {status}: " if status else "") + message[:200]
     r.line(FAIL if (code != 0 or data.get("is_error")) else WARN, "claude call",
            detail + (f". Fix: {hint}" if hint else ""))

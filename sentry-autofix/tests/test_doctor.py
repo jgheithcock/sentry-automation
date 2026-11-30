@@ -35,6 +35,7 @@ class RepoAccessTests(unittest.TestCase):
 class ClaudeTests(unittest.TestCase):
     def test_key_formats(self):
         self.assertIsNone(doctor.claude_key_problem("sk-ant-api03-abc"))
+        self.assertIn("CLAUDE_CODE_OAUTH_TOKEN", doctor.claude_key_problem("sk-ant-oat01-abc"))
         self.assertIn("OpenAI", doctor.claude_key_problem("sk-proj-abc"))
         self.assertIn("OpenAI", doctor.claude_key_problem("sk-abc"))
         self.assertIn("unrecognized", doctor.claude_key_problem("abc"))
@@ -67,6 +68,7 @@ class ClaudeTests(unittest.TestCase):
     def test_hints(self):
         self.assertIn("console.anthropic.com", doctor.claude_error_hint(401, "Invalid API key", False))
         self.assertIn("IAM", doctor.claude_error_hint(401, "", True))
+        self.assertIn("setup-token", doctor.claude_error_hint(401, "", False, oauth=True))
         self.assertIn("Billing", doctor.claude_error_hint(400, "Your credit balance is too low", False))
         self.assertIn("Bedrock console", doctor.claude_error_hint(403, "", True))
         self.assertEqual(doctor.claude_error_hint(None, "weird", False), "")

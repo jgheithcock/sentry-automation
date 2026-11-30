@@ -36,7 +36,8 @@ issue labels.
    * On the machine it will run on (see [moving to another machine][move]),
      point `AUTOFIX_PROJECTS` at your real Sentry projects and repos, and use
      production credentials: a GitHub token scoped to those repos, and an
-     Anthropic API key or Bedrock (`AUTOFIX_CLAUDE_LOGIN` is for testing only).
+     Anthropic API key, Bedrock or a `claude setup-token` subscription token
+     (`AUTOFIX_CLAUDE_LOGIN` is for testing only).
    * Run `python3 -m autofix doctor --full`, then
      `python3 -m autofix all --dry-run` to see what it would file.
    * Add the cron line from the setup steps (it runs `bin/run.sh`). That's the

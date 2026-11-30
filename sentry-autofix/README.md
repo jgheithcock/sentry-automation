@@ -46,9 +46,15 @@ There are exactly two places settings live, and they never overlap:
 `.env` is the only source for credentials. Values already set in your shell
 (e.g. a `GH_TOKEN` exported in `~/.zshrc`) are ignored, and the tool stops with
 a clear error if a required value is missing. Claude must be configured with
-exactly one of `ANTHROPIC_API_KEY`, `CLAUDE_CODE_USE_BEDROCK=1`, or
-`AUTOFIX_CLAUDE_LOGIN=1` (use the Claude account `claude` is signed in with;
-meant for testing on a laptop).
+exactly one of:
+
+- `ANTHROPIC_API_KEY`: a Console API key (`sk-ant-api03-`), billed per token.
+- `CLAUDE_CODE_USE_BEDROCK=1` with `AWS_REGION`: Amazon Bedrock.
+- `AUTOFIX_CLAUDE_LOGIN=1`: the Claude account `claude` is signed in with;
+  meant for testing on a laptop.
+- `CLAUDE_CODE_OAUTH_TOKEN`: a one-year subscription token from
+  `claude setup-token` (`sk-ant-oat01-`), billed to that account's Claude
+  plan. Works on an unattended server.
 
 ### Mapping Sentry projects to repos
 
@@ -138,8 +144,9 @@ python3 -m unittest discover tests
      repos).
    - Sentry: internal-integration token (Issue & Event: Read & Write,
      Project: Read). Write is only used to mark issues resolved.
-   - Claude: API key, or `CLAUDE_CODE_USE_BEDROCK=1` + `AWS_REGION` with an
-     instance IAM role.
+   - Claude: API key, `CLAUDE_CODE_USE_BEDROCK=1` + `AWS_REGION` with an
+     instance IAM role, or a `CLAUDE_CODE_OAUTH_TOKEN` from
+     `claude setup-token`.
 4. Run `python3 -m autofix doctor --full`, then a dry run, then add the cron
    line.
 

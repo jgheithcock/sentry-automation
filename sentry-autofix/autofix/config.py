@@ -22,7 +22,7 @@ SENTRY_QUERY = "is:unresolved"
 # Only issues with an event within this window are considered (e.g. "24h",
 # "7d"), however long ago they first appeared: a bug still happening is a
 # candidate.
-LAST_SEEN_WITHIN = "30d"
+LAST_SEEN_WITHIN = "24h"
 
 # Label added to every issue this tool creates (used for de-duplication).
 SOURCE_LABEL = "sentry"
@@ -73,6 +73,7 @@ MANAGED_ENV = REQUIRED_ENV + [
     "CLAUDE_CODE_USE_BEDROCK",
     "AWS_REGION",
     "AUTOFIX_CLAUDE_LOGIN",
+    "CLAUDE_CODE_OAUTH_TOKEN",
 ]
 
 
@@ -112,10 +113,17 @@ def apply_dotenv(path: Path) -> dict[str, str]:
     has_key = bool(values.get("ANTHROPIC_API_KEY"))
     has_bedrock = values.get("CLAUDE_CODE_USE_BEDROCK") == "1"
     has_login = values.get("AUTOFIX_CLAUDE_LOGIN") == "1"
-    if has_key + has_bedrock + has_login != 1:
+    has_oauth = bool(values.get("CLAUDE_CODE_OAUTH_TOKEN"))
+    if has_login and has_oauth:
+        raise ConfigError(
+            f"Remove AUTOFIX_CLAUDE_LOGIN=1 from {path}: CLAUDE_CODE_OAUTH_TOKEN "
+            "replaces it."
+        )
+    if has_key + has_bedrock + has_login + has_oauth != 1:
         raise ConfigError(
             f"Set exactly one Claude credential in {path}: ANTHROPIC_API_KEY, "
-            "CLAUDE_CODE_USE_BEDROCK=1 (with AWS_REGION), or AUTOFIX_CLAUDE_LOGIN=1."
+            "CLAUDE_CODE_USE_BEDROCK=1 (with AWS_REGION), AUTOFIX_CLAUDE_LOGIN=1, "
+            "or CLAUDE_CODE_OAUTH_TOKEN."
         )
     if has_bedrock and not values.get("AWS_REGION"):
         raise ConfigError(f"CLAUDE_CODE_USE_BEDROCK=1 needs AWS_REGION in {path}")
@@ -151,8 +159,10 @@ def parse_projects(spec: str) -> list[Project]:
                 "sentry-project=owner/repo or sentry-project=owner/repo:path/in/repo"
             )
         if path.startswith("~") or ".." in path.split("/"):
-            raise ConfigError(f"Bad path in AUTOFIX_PROJECTS entry {item!r}; use a path "
-                              "relative to the repo root, e.g. lambdas/compare")
+            raise ConfigError(
+                f"Bad path in AUTOFIX_PROJECTS entry {item!r}; use a path "
+                "relative to the repo root, e.g. lambdas/compare"
+            )
         projects.append(Project(slug, repo, path))
     if not projects:
         raise ConfigError("AUTOFIX_PROJECTS has no entries")
