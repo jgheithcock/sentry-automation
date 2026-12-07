@@ -34,6 +34,9 @@ LABELS = {
     "in_progress": "autofix:in-progress",
     "pr_open": "autofix:pr-open",
     "needs_human": "needs-human",
+    # An existing autofix PR already fixes this issue's root cause (the agent
+    # linked this issue to it instead of opening a second PR).
+    "duplicate": "autofix:duplicate",
     # Added once the closed issue's Sentry issue is marked resolved in next release.
     "resolved": "autofix:sentry-resolved",
 }

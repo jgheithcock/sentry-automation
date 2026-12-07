@@ -53,7 +53,8 @@ def reopen_regression(cfg: Config, repo: str, filed: dict, short_id: str,
     ghc.reopen(repo, number)
     ghc.set_labels(repo, number,
                    add=[L["queued"]] if cfg.auto_queue else [],
-                   remove=[L["resolved"], L["pr_open"], L["needs_human"], L["in_progress"]])
+                   remove=[L["resolved"], L["pr_open"], L["needs_human"], L["in_progress"],
+                           L["duplicate"]])
     ghc.comment(repo, number,
                 f"Sentry reports {short_id} again after it was resolved (regressed in a "
                 f"later release). Reopened"

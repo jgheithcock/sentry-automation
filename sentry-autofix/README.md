@@ -18,9 +18,18 @@ cron (every 15–60 min) -> bin/run.sh -> `python3 -m autofix all`
      (a resolved issue that regressed -> GitHub issue reopened and queued)
   3. run-queue:
       autofix:queued issues -> fresh clone -> `claude -p prompts/fix.md`
-      agent comments progress, opens draft PR from claude/issue-N-*,
-      labels issue as autofix:pr-open, or needs-human if it can't fix it
+      agent comments progress, then first checks open and recently merged
+      claude/* PRs for a fix to the same root cause:
+        - already fixed -> links this issue to that PR, autofix:duplicate
+        - fixed, but incompletely -> pushes an improvement to that PR's
+          branch, autofix:pr-open
+        - otherwise -> opens a draft PR from claude/issue-N-*, autofix:pr-open
+      or labels needs-human if it can't fix it
 ```
+
+Issues are worked one at a time, so each agent can see the PRs opened by the
+runs before it. Sentry often reports one bug as several issues; this way they
+end up on one PR (with a `Fixes #N` line for each) instead of competing PRs.
 
 All state lives in GitHub labels, so there is no local database to migrate.
 
@@ -29,9 +38,20 @@ All state lives in GitHub labels, so there is no local database to migrate.
 | `sentry`                  | Created by this tool (used for de-duplication) |
 | `autofix:queued`          | Waiting for the agent; add by hand to queue    |
 | `autofix:in-progress`     | Agent is working on it                         |
-| `autofix:pr-open`         | Draft PR opened                                |
+| `autofix:pr-open`         | A draft PR (new or existing) covers it         |
+| `autofix:duplicate`       | An existing autofix PR already fixes it        |
 | `needs-human`             | Agent couldn't fix it, or the run failed       |
 | `autofix:sentry-resolved` | Closed, and the Sentry issue marked resolved   |
+
+## Repository conventions for the agent
+
+Some fixes involve choices with no single right answer: how many retries, how
+long to back off, what timeout to use. Left alone, two agent runs pick
+different values. Write the answer down once in the target repository, in a
+`CLAUDE.md` at its root or in the service folder (the agent reads both). Start
+from [`templates/CLAUDE.md`](templates/CLAUDE.md). When the agent has to choose
+a value with no precedent, it lists it under **Judgment calls** in the PR body.
+Settle those in review, then add them to `CLAUDE.md`.
 
 ## Configuration
 

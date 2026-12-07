@@ -135,6 +135,7 @@ class RegressionTests(unittest.TestCase):
         self.assertEqual((n, add), (1, [LABELS["queued"]]))
         self.assertIn(RESOLVED, remove)
         self.assertIn(LABELS["pr_open"], remove)
+        self.assertIn(LABELS["duplicate"], remove)
 
     def test_no_requeue_when_auto_queue_off(self):
         with FakeGitHub([issue(1, "A-1", labels=("sentry", RESOLVED))]) as gh:
