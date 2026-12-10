@@ -93,7 +93,8 @@ you.
 6. **Open a PR.**
    - Branch: `claude/issue-<N>-<short-slug>`
    - Commit message: `Fix <short description> (Sentry <SHORT_ID>)`
-   - `gh pr create --draft` with title `[<SHORT_ID>] <short description>` and
+   - `gh pr create --draft --label sentry` with title
+     `[<SHORT_ID>] <short description>` and
      a body with these sections: **Root cause**, **Fix**, **Tests added**
      (one line per case), **Test results**, **Judgment calls** (every value or
      policy you chose without a precedent in the repo, or "None"), and these
