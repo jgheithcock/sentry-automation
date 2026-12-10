@@ -117,13 +117,23 @@ commits to Sentry, Sentry resolves the issue from the release itself as well.
 ### Seeing what sync searched for
 
 Sync searches each Sentry project for `SENTRY_QUERY` plus
-`lastSeen:-LAST_SEEN_WITHIN` (both set in `autofix/config.py`; by default
-`is:unresolved lastSeen:-7d`): every unresolved issue that is still happening,
-however long ago it first appeared. Each run logs a link that opens that same
-search in Sentry's web UI, and `python3 -m autofix doctor` prints it along with
-how many issues match right now. If a run finds 0 issues, open the link to
-check for yourself. The usual cause is that nothing has had an event within
-the window: widen `LAST_SEEN_WITHIN` (e.g. `"30d"`) for a test run.
+`lastSeen:-LAST_SEEN_WITHIN` (by default `is:unresolved lastSeen:-24h`): every
+unresolved issue that is still happening, however long ago it first appeared.
+Of those, it only files a GitHub issue when the Sentry issue has at least
+`MIN_EVENTS` events within that same window (default 100; `0` files
+everything), so one-off errors don't each start an agent run. Regressions of
+issues already filed are reopened whatever their count.
+
+`LAST_SEEN_WITHIN` and `MIN_EVENTS` default to the values in
+`autofix/config.py`; set either in `.env` to override it on that machine (see
+`.env.example`). Each run logs a link that opens the same search in Sentry's
+web UI (its Events column shows counts within the window), and how many issues
+it skipped for being under `MIN_EVENTS`. `python3 -m autofix doctor` prints the
+link along with how many issues match right now and how many clear the
+threshold. If a run files nothing, open the link to check for yourself. The
+usual causes are that nothing has had an event within the window, or nothing
+has reached `MIN_EVENTS`: set e.g. `LAST_SEEN_WITHIN=30d` or `MIN_EVENTS=0` in
+`.env` for a test run.
 
 Sentry issues that already have a GitHub issue (open or closed) are never
 filed again. If a bug comes back after its GitHub issue was closed, reopen
