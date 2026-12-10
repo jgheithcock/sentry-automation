@@ -16,6 +16,18 @@ log = logging.getLogger(__name__)
 
 PROMPT_PATH = REPO_ROOT / "prompts" / "fix.md"
 
+# Results where the agent got the issue covered by a PR and set the labels itself:
+#   pr-open     - opened a new PR
+#   updated-pr  - pushed an improvement to an existing autofix PR
+#   duplicate   - an existing autofix PR already fixes this root cause
+# Anything else (needs-human, no result, unknown value) ends with needs-human.
+COVERED_RESULTS = frozenset({"pr-open", "updated-pr", "duplicate"})
+
+
+def is_covered(outcome: dict | None) -> bool:
+    """True if the agent reported the issue as covered by a PR (new or existing)."""
+    return (outcome or {}).get("result") in COVERED_RESULTS
+
 
 def build_prompt(repo: str, number: int) -> str:
     return f"{PROMPT_PATH.read_text()}\n\n---\nRepository: {repo}\nIssue: #{number}\n"
@@ -87,7 +99,9 @@ def process_issue(cfg: Config, repo: str, number: int) -> str:
         log.exception("failed on %s#%d: %s", repo, number, exc)
 
     result = (outcome or {}).get("result")
-    if result == "pr-open":
+    if is_covered(outcome):
+        if (outcome or {}).get("pr"):
+            log.info("%s#%d covered by %s", repo, number, outcome["pr"])
         shutil.rmtree(clone_dir, ignore_errors=True)
         return result
     if result != "needs-human":
