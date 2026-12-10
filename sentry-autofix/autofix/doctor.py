@@ -216,14 +216,19 @@ def check_sentry(r: Report, cfg: config.Config) -> None:
             r.line(FAIL, f"project {slug}", hint.get(status, f"HTTP {status}"))
             continue
         terms = SentryClient(cfg).search_terms()  # exactly what sync searches for
-        q = urllib.parse.urlencode({"query": f"project:{slug} {terms}", "limit": 100})
+        q = urllib.parse.urlencode({"query": f"project:{slug} {terms}", "limit": 100,
+                                    "statsPeriod": cfg.last_seen_within})
         status, issues = sentry_get(cfg, f"/organizations/{org}/issues/?{q}")
         if status == 200:
             n = len(issues)  # type: ignore[arg-type]
+            busy = sum(1 for i in issues  # type: ignore[union-attr]
+                       if int(i.get("count") or 0) >= cfg.min_events)
             link = web_search_url(cfg.sentry_api_base, org, str(proj.get("id", "")),  # type: ignore[union-attr]
                                   terms, cfg.last_seen_within)
             r.line(PASS, f"project {slug}",
-                   f"{'100+' if n >= 100 else n} issue(s) match '{terms}'. "
+                   f"{'100+' if n >= 100 else n} issue(s) match '{terms}', "
+                   f"{busy}{' of the first 100' if n >= 100 else ''} with "
+                   f"{cfg.min_events}+ events in {cfg.last_seen_within} (MIN_EVENTS). "
                    f"Same search in Sentry: {link}")
         else:
             r.line(FAIL, f"project {slug}",

@@ -33,9 +33,16 @@ class SentryClient:
         return f"{self.cfg.sentry_query} lastSeen:-{self.cfg.last_seen_within}"
 
     def new_issues(self, project_slug: str, max_pages: int = 5) -> list[dict]:
-        """Unresolved issues in one project with an event within the configured window."""
+        """Unresolved issues in one project with an event within the configured window.
+
+        statsPeriod matches the window, so each issue's "count" is its number of
+        events within LAST_SEEN_WITHIN (not all-time), which MIN_EVENTS is
+        compared against. It also keeps Sentry's default 14-day range from
+        cutting off a wider window.
+        """
         query = f"project:{project_slug} {self.search_terms()}"
-        params = urllib.parse.urlencode({"query": query, "sort": "date", "limit": 100})
+        params = urllib.parse.urlencode({"query": query, "sort": "date", "limit": 100,
+                                         "statsPeriod": self.cfg.last_seen_within})
         url: str | None = (
             f"{self.cfg.sentry_api_base}/organizations/{self.cfg.sentry_org}/issues/?{params}"
         )

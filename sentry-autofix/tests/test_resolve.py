@@ -108,9 +108,13 @@ class RegressionTests(unittest.TestCase):
         self._saved = {n: getattr(sync.SentryClient, n)
                        for n in ("new_issues", "latest_event", "web_search_url")}
         sync.SentryClient.new_issues = lambda c, slug: (
-            [{"id": "1001", "shortId": "A-1", "title": "boom"},
-             {"id": "1002", "shortId": "A-2", "title": "boom"},
-             {"id": "1009", "shortId": "A-9", "title": "new"}] if slug == "billing" else [])
+            # A-1/A-2 are filed already: below MIN_EVENTS, but regressions still reopen.
+            # A-8 is new but below MIN_EVENTS (default 100), so it isn't filed.
+            [{"id": "1001", "shortId": "A-1", "title": "boom", "count": "3"},
+             {"id": "1002", "shortId": "A-2", "title": "boom", "count": "3"},
+             {"id": "1008", "shortId": "A-8", "title": "rare", "count": "99"},
+             {"id": "1009", "shortId": "A-9", "title": "new", "count": "500"}]
+            if slug == "billing" else [])
         sync.SentryClient.latest_event = lambda c, i: {}
         sync.SentryClient.web_search_url = lambda c, slug: "https://sentry.io/x"
 
@@ -136,6 +140,16 @@ class RegressionTests(unittest.TestCase):
         self.assertIn(RESOLVED, remove)
         self.assertIn(LABELS["pr_open"], remove)
         self.assertIn(LABELS["duplicate"], remove)
+
+    def test_min_events_threshold(self):
+        with FakeGitHub([]) as gh:
+            self.assertEqual(sync.run(make_cfg()), 1)  # only A-9; A-1/A-2 (3), A-8 (99) skipped
+        with FakeGitHub([]) as gh:
+            cfg = make_cfg()
+            cfg.min_events = 0
+            self.assertEqual(sync.run(cfg), 4)
+        self.assertEqual(sync.event_count({"count": "12"}), 12)
+        self.assertEqual(sync.event_count({}), 0)
 
     def test_no_requeue_when_auto_queue_off(self):
         with FakeGitHub([issue(1, "A-1", labels=("sentry", RESOLVED))]) as gh:

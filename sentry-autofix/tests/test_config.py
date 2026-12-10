@@ -112,3 +112,29 @@ class BehaviorSettingsTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class FilterOverrideTests(DotenvTests):
+    def test_defaults_when_not_in_dotenv(self):
+        cfg = config.load(env_path=self.env_file(GOOD_ENV))
+        self.assertEqual(cfg.last_seen_within, config.LAST_SEEN_WITHIN)
+        self.assertEqual(cfg.min_events, config.MIN_EVENTS)
+
+    def test_dotenv_overrides_defaults(self):
+        cfg = config.load(env_path=self.env_file(GOOD_ENV + "LAST_SEEN_WITHIN=7d\nMIN_EVENTS=0\n"))
+        self.assertEqual(cfg.last_seen_within, "7d")
+        self.assertEqual(cfg.min_events, 0)
+
+    def test_shell_values_are_ignored(self):
+        os.environ["LAST_SEEN_WITHIN"] = "30d"
+        os.environ["MIN_EVENTS"] = "5"
+        cfg = config.load(env_path=self.env_file(GOOD_ENV))
+        self.assertEqual(cfg.last_seen_within, config.LAST_SEEN_WITHIN)
+        self.assertEqual(cfg.min_events, config.MIN_EVENTS)
+
+    def test_bad_values_rejected(self):
+        for line in ("LAST_SEEN_WITHIN=7 days", "LAST_SEEN_WITHIN=0d",
+                     "MIN_EVENTS=-1", "MIN_EVENTS=lots"):
+            with self.assertRaises(config.ConfigError, msg=line):
+                config.load(env_path=self.env_file(GOOD_ENV + line + "\n"))
+

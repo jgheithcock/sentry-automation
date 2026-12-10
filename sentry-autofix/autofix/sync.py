@@ -62,6 +62,14 @@ def reopen_regression(cfg: Config, repo: str, filed: dict, short_id: str,
     log.info("reopened %s#%d: %s regressed", repo, number, short_id)
 
 
+def event_count(sentry_issue: dict) -> int:
+    """Events within the search window (Sentry sends count as a string)."""
+    try:
+        return int(sentry_issue.get("count") or 0)
+    except (TypeError, ValueError):
+        return 0
+
+
 def run(cfg: Config, dry_run: bool = False) -> int:
     sentry = SentryClient(cfg)
     created = 0
@@ -87,11 +95,17 @@ def run(cfg: Config, dry_run: bool = False) -> int:
             project.sentry_project,
             sentry.web_search_url(project.sentry_project),
         )
+        below = 0
         for si in issues:
             if si["shortId"] in known:
                 if is_regression(filed.get(si["shortId"]), cfg.labels["resolved"]):
                     reopen_regression(cfg, repo, filed[si["shortId"]], si["shortId"], dry_run)
                     filed.pop(si["shortId"])  # once per run, even if two projects share a repo
+                continue
+            if event_count(si) < cfg.min_events:
+                below += 1
+                log.debug("skip %s: %d event(s) in %s, below MIN_EVENTS=%d", si["shortId"],
+                          event_count(si), cfg.last_seen_within, cfg.min_events)
                 continue
             title = issue_title(si)
             body = issue_body(
@@ -109,4 +123,8 @@ def run(cfg: Config, dry_run: bool = False) -> int:
                 log.info("created %s", url)
             known.add(si["shortId"])
             created += 1
+        if below:
+            log.info("%s: skipped %d new issue(s) with fewer than %d event(s) in the last %s "
+                     "(MIN_EVENTS)", project.sentry_project, below, cfg.min_events,
+                     cfg.last_seen_within)
     return created

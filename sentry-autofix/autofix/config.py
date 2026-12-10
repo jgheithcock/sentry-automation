@@ -5,11 +5,16 @@
                         Values in .env always replace anything already set in the shell.
 * the settings below  - behavior only (labels, limits, timeouts, allowed tools). Committed.
                         Nothing environment-specific goes here.
+
+The one exception: the issue filters in ENV_OVERRIDABLE (LAST_SEEN_WITHIN,
+MIN_EVENTS) are defaults that .env may override per machine, e.g. a wider
+window or a lower threshold on a test box.
 """
 
 from __future__ import annotations
 
 import os
+import re
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -21,8 +26,12 @@ from pathlib import Path
 SENTRY_QUERY = "is:unresolved"
 # Only issues with an event within this window are considered (e.g. "24h",
 # "7d"), however long ago they first appeared: a bug still happening is a
-# candidate.
+# candidate. Override with LAST_SEEN_WITHIN in .env.
 LAST_SEEN_WITHIN = "24h"
+# Only file a GitHub issue for a Sentry issue with at least this many events
+# within LAST_SEEN_WITHIN (0 = file everything). Regressions of issues already
+# filed are reopened regardless. Override with MIN_EVENTS in .env.
+MIN_EVENTS = 100
 
 # Label added to every issue this tool creates (used for de-duplication).
 SOURCE_LABEL = "sentry"
@@ -77,7 +86,14 @@ MANAGED_ENV = REQUIRED_ENV + [
     "AWS_REGION",
     "AUTOFIX_CLAUDE_LOGIN",
     "CLAUDE_CODE_OAUTH_TOKEN",
+    "LAST_SEEN_WITHIN",
+    "MIN_EVENTS",
 ]
+
+# Behavior settings that .env may override (the defaults above apply otherwise).
+ENV_OVERRIDABLE = ["LAST_SEEN_WITHIN", "MIN_EVENTS"]
+
+_PERIOD = re.compile(r"^\d+[smhdw]$")
 
 
 class ConfigError(SystemExit):
@@ -131,6 +147,26 @@ def apply_dotenv(path: Path) -> dict[str, str]:
     if has_bedrock and not values.get("AWS_REGION"):
         raise ConfigError(f"CLAUDE_CODE_USE_BEDROCK=1 needs AWS_REGION in {path}")
     return values
+
+
+def parse_last_seen_within(value: str) -> str:
+    value = value.strip()
+    if not _PERIOD.match(value) or int(value[:-1]) == 0:
+        raise ConfigError(
+            f"Bad LAST_SEEN_WITHIN {value!r}; expected a number and a unit "
+            "(s, m, h, d or w), e.g. 24h or 7d"
+        )
+    return value
+
+
+def parse_min_events(value: str) -> int:
+    try:
+        n = int(value.strip())
+    except ValueError:
+        n = -1
+    if n < 0:
+        raise ConfigError(f"Bad MIN_EVENTS {value!r}; expected a whole number, 0 or more")
+    return n
 
 
 @dataclass
@@ -190,6 +226,7 @@ class Config:
     allowed_tools: str
     workdir: Path
     model: str = ""
+    min_events: int = MIN_EVENTS
 
 
 def load(env_path: Path | None = None) -> Config:
@@ -203,7 +240,8 @@ def load(env_path: Path | None = None) -> Config:
         sentry_api_base=env["SENTRY_API_BASE"].rstrip("/"),
         projects=parse_projects(env["AUTOFIX_PROJECTS"]),
         sentry_query=SENTRY_QUERY,
-        last_seen_within=LAST_SEEN_WITHIN,
+        last_seen_within=parse_last_seen_within(env.get("LAST_SEEN_WITHIN", LAST_SEEN_WITHIN)),
+        min_events=parse_min_events(env.get("MIN_EVENTS", str(MIN_EVENTS))),
         source_label=SOURCE_LABEL,
         auto_queue=AUTO_QUEUE,
         labels=dict(LABELS),
